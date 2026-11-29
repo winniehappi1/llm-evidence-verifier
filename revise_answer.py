@@ -49,10 +49,6 @@ def main():
     finding = find_contradiction(
         client=client,
         model=original["model"],
-        '''
-        claim="Bolivia's judicial branch is based in La Paz.",
-        query="Bolivia seat of the judiciary",
-        '''
         claim = args.claim,
         query = args.query,
     )
