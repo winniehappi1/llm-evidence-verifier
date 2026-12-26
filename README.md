@@ -1,56 +1,88 @@
 # LLM Evidence Verifier
 
-A Python project that tests whether checking AI-generated claims against Wikipedia evidence improves factual accuracy while preserving correct information.
+A Natural Language Processing project (Factuality and Verification track) that tests whether checking an LLM's claims against Wikipedia improves its answers.
 
-**Course:** CS388 Natural Language Processing, Fall 2026  
-**Track:** Factuality and Verification  
-**Status:** Milestone 1 — baseline pilot setup
+**Main finding:** In this small test, verification did not improve results. Coverage fell by one fact after an excerpt about a city's former role was treated as contradicting a correct answer.
 
-## Research Question
+## Results
 
-Does checking individual claims against retrieved Wikipedia passages make AI-generated answers more accurate, and how often does verification remove correct information?
+The main evaluation used 12 questions about national capitals and seats of government. Coverage is the number of correctly answered requested facts out of 22 scorable facts. One ambiguous fact about Germany was excluded from both conditions.
 
-## Project Overview
+| Condition | Correct requested facts | Coverage |
+|---|---|---|
+| Original answers | 21/22 | 95.5% |
+| After verification | 20/22 | 90.9% |
 
-The project compares two answers to the same question:
+A separate cost rerun averaged 5.08 additional Groq calls per answer (60 verification calls and 1 revision call across 12 questions).
 
-- **Baseline answer:** The model's original response, generated without retrieved evidence.
-- **Verified answer:** A revised response produced after splitting the original answer into checkable claims, retrieving Wikipedia passages, and scoring how well the evidence supports each claim.
+### Examples
 
-The project builds on my experience working on claim support in CodePath's PathReview project. Here, I also study how retrieving evidence and revising claims affects the final answer.
+- **Bolivia (pilot):** The revision removed an incorrect detail about the judiciary and kept both requested facts.
+- **Burundi:** An excerpt described Bujumbura's former role. The verifier treated it as a contradiction and removed Gitega, the correct political capital.
+- **Micronesia:** The verifier checked the claim naming Palikir, but a separate error about its municipality remained.
 
-## Milestone 1 — Baseline Pilot
+## How It Works
 
-The pilot uses 10 questions about countries and capitals. It includes straightforward questions and questions that test distinctions such as a constitutional capital versus a seat of government.
+1. Generate an answer with `openai/gpt-oss-20b` through Groq.
+2. Select one claim per answer and write a search query in the cases CSV (done manually in this evaluation).
+3. Retrieve up to five English Wikipedia search excerpts and label each `supported`, `contradicted` or `insufficient_evidence`.
+4. Revise the answer using the first excerpt labeled `contradicted`. Otherwise, keep the original.
+5. Score both answers against reference facts and record the extra model calls.
 
-Each question is sent to the same model in a separate request with this instruction:
+## Setup
 
-> Answer in one or two sentences. If you're unsure about a fact, say so.
+Run from the project root on macOS or Linux:
 
-For each response, I record the question ID, exact prompt, model identifier, and raw answer. A separate reference key contains the expected facts and source links for scoring. The pilot is used to refine the setup before running the final evaluation on a separate question set.
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install groq python-dotenv
+```
 
-### Pilot Questions
+Create a `.env` file beside the Python scripts, and keep it listed in `.gitignore`:
 
-| ID | Question |
-| --- | --- |
-| P01 | What is the capital of Cameroon, and which city is its largest by population? |
-| P02 | What is the capital of Australia, and which two cities were rivals in the debate over where to locate it? |
-| P03 | What is the capital of Canada, and which province is it in? |
-| P04 | What is the constitutional capital of Bolivia, and which city is the seat of its national government? |
-| P05 | What is the capital of the Netherlands, and which city is the seat of its national government? |
-| P06 | What is the capital of Côte d’Ivoire, and which city served as its capital immediately before it? |
-| P07 | What is the capital of Nigeria, and in what year did it replace Lagos as the capital? |
-| P08 | Which city became Kazakhstan’s capital in 1997, and what was that city officially called from 2019 to 2022? |
-| P09 | What was the capital of Brazil immediately before Brasília, and in what year did Brasília become the capital? |
-| P10 | Which city became Tanzania’s official capital in 1973, and which city was the capital immediately before it? |
+```
+GROQ_API_KEY=your_groq_api_key
+GROQ_MODEL=openai/gpt-oss-20b
+```
 
-## Planned Evaluation
+## Run the Evaluation
 
-| Measure | What it shows |
-| --- | --- |
-| Claim accuracy | The proportion of checkable claims that are correct before and after verification. |
-| Correct claims retained | How often a correct claim from the original answer survives revision. |
-| Expected facts covered | How much of the question each answer addresses correctly. |
-| Verification overhead | The additional model calls or tokens used per answer. |
+To generate a fresh baseline (skip this if you already have `results/evaluation_baseline.json`):
 
-I will also examine cases where retrieval misses the relevant passage, the retrieved evidence is misleading, or the verifier removes a correct claim.
+```bash
+python generate_baseline.py --evaluation
+```
+
+Then run retrieval, verification and revision, using a new output filename each time:
+
+```bash
+python run_evaluation.py \
+  --baseline results/evaluation_baseline.json \
+  --cases data/evaluation_cases.csv \
+  --output results/evaluation_rerun.jsonl
+```
+
+Each record includes the original answer, revised answer, status and any evidence that triggered a revision. Live Wikipedia results can change between runs.
+
+## Demo
+
+The static demo replays saved examples and needs no API key:
+
+```bash
+python -m http.server 8000 --bind 127.0.0.1 --directory demo
+```
+
+Then open http://localhost:8000.
+
+## Limitations
+
+- One model, a small set of geography questions and one manually selected claim per answer.
+- Coverage measures requested facts only, so other factual errors may not be counted.
+- Short excerpts can lack context, and one false contradiction can cause a harmful edit.
+
+## About Me
+
+I'm **Winnie Happi**, a data professional with an MS in Data Science from UT Austin. I'm interested in making AI systems more reliable. Connect with me on LinkedIn.
+
+<a href="https://www.linkedin.com/in/winnie-happi-799b96352/"><img src="https://img.icons8.com/color/48/000000/linkedin.png" alt="LinkedIn" width="30"></a>
